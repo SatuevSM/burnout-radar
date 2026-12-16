@@ -1,4 +1,4 @@
-import {useState,useEffect} from 'react'
+import {useState,useEffect,useRef} from 'react'
 import {weekLabel} from './lib/scale.js'
 import './rooms.css'
 
@@ -41,7 +41,7 @@ function Room({i,click}){
  <g className="cat"><path fill="#403649" d="M0 0v-9l3 3h4l3-3v6h8v4H0z"/><path stroke="#ffdb82" d="M2-3h2m2 0h2"/></g>
  </svg><span>{titles[i]} <b>↗</b></span></button>
 }
-export function Office({go,relax,tasks,plans}){return <section className="floor">{titles.map((t,i)=><Room key={t} i={i} click={()=>i===2?relax():go(['tasks','plans','','help'][i])}/>)}<p>Рабочая студия · {tasks} открытых задач</p><p>Переговорная · {plans} решений</p></section>}
+export function Office({go,relax,tasks,plans}){return <section className="floor">{titles.map((t,i)=><Room key={t} i={i} click={()=>i===2?relax():go(['tasks','plans','','help'][i])}/>)}<p>Открытые задачи · {tasks}</p><p>Командные решения · {plans}</p></section>}
 export function Pause(){
  const [left,set]=useState(60),[on,start]=useState(false)
  useEffect(()=>{if(!on||!left)return;const timer=setTimeout(()=>set(left-1),1000);return()=>clearTimeout(timer)},[on,left])
@@ -56,7 +56,17 @@ const ideas=[
 let model
 export function Support({add,pause}){
  const [text,set]=useState(''),[idx,pick]=useState(null),[status,msg]=useState(''),[busy,wait]=useState(false)
+ const seq=useRef(0)
  async function ask(){
+ const id=++seq.current
+ function fallback(){
+ if(seq.current!==id)return
+ const n=ideas.findIndex(x=>x[3].test(text))
+ pick(n<0?null:n)
+ msg(n<0?'Пока нет совпадения. Выберите тему вручную.':'Предварительный подбор по ключевым словам.')
+ wait(false)
+ }
+ const timeout=setTimeout(fallback,12000)
  wait(true);msg('Модель загружается в браузер…');pick(null)
  try{
  const url='https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2'
@@ -64,16 +74,16 @@ export function Support({add,pause}){
  env.allowLocalModels=false;env.backends.onnx.wasm.numThreads=1
  model??=await pipeline('feature-extraction','Xenova/paraphrase-multilingual-MiniLM-L12-v2')
  const [q,...vectors]=(await model([text,...ideas.map(x=>x[0])],{pooling:'mean',normalize:true})).tolist()
- const scores=vectors.map(v=>v.reduce((s,n,i)=>s+n*q[i],0))
+ if(seq.current!==id)return; const scores=vectors.map(v=>v.reduce((s,n,i)=>s+n*q[i],0))
  const best=Math.max(...scores);if(best>.25)pick(scores.indexOf(best))
  msg(best>.25?'Подбор MiniLM · на устройстве':'Нет точного совпадения. Выберите тему.')
- }catch{const n=ideas.findIndex(x=>x[3].test(text));if(n>=0)pick(n);msg('Модель недоступна. Подбор по ключевым словам.')}finally{wait(false)}
+ }catch{fallback()}finally{clearTimeout(timeout);if(seq.current===id)wait(false)}
  }
  return <div className="supportBox tile"><h3>Что сейчас мешает работать?</h3><p>Личный подбор практических шагов. Текст не сохраняется и не передаётся команде. Для медицинских вопросов обратитесь к специалисту.</p>
- <textarea value={text} disabled={busy} onChange={e=>set(e.target.value)} maxLength={350} placeholder="Например, весь день на созвонах и не успеваю к сроку"/>
+ <textarea value={text} disabled={busy} onChange={e=>{seq.current++;pick(null);msg("");set(e.target.value)}} maxLength={350} placeholder="Например, весь день на созвонах и не успеваю к сроку"/>
  <div className="line"><button disabled={!text.trim()||busy} className="action" onClick={ask}>Подобрать с ИИ</button><button className="ghostBtn" onClick={pause}>Минута отдыха</button></div>
  <small>Первый запуск скачает модель MiniLM. Можно сразу выбрать тему вручную.</small>
- <div className="switches">{ideas.map(([t],i)=><button key={t} aria-pressed={idx===i} onClick={()=>{pick(i);msg('Выбранная тема')}}>{t}</button>)}</div>
+ <div className="switches">{ideas.map(([t],i)=><button key={t} aria-pressed={idx===i} onClick={()=>{seq.current++;wait(false);pick(i);msg('Выбранная тема')}}>{t}</button>)}</div>
  <small role="status">{status}</small>{idx!=null&&<div className="tile"><h3>{ideas[idx][1]}</h3><p>{ideas[idx][2]}</p><button className="ghostBtn" onClick={()=>add(ideas[idx][1])}>+ В личные задачи</button></div>}</div>
 }
 export function Archive({weeks,open}){return <div className="planList"><div className="line"><h3>Недельные опросы</h3><button className="action" onClick={open}>Мой опрос</button></div>{[...weeks].reverse().map(w=><div className="tile line" key={w.week_start}><b>{weekLabel(w.week_start)}</b><span>Ответов · {w.respondents}</span><small>{w.is_visible?'Индекс '+w.burnout_index+' · Усталость '+w.avg_fatigue+' · Стресс '+w.avg_stress+' · Сверх нормы '+w.avg_overtime+' ч':'Ожидаем три ответа'}</small></div>)}</div>}
