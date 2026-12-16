@@ -1,3 +1,4 @@
+import {Theme,Office,Support,Pause,Archive} from './Rooms.jsx'
 import {supabase,rpc} from './lib/supabase.js'
 import {Signals,Builder,Plans,baseline,plusWeek,topics} from './Cycle.jsx'
 import {useEffect,useRef,useState} from 'react'
@@ -79,13 +80,18 @@ function Tasks({tasks,toggle,create,all=false}){
  <button className="ic" aria-label="Скачать событие календаря" title="В календарь · .ics" onClick={()=>calendar(t)}><I n="calendar"/></button></div>)}
  <small>План хранится в этом браузере</small></section>
 }
-function makeTasks(){return ['Согласовать сроки релиза','Освободить вечер от встреч','Обсудить дежурства'].map((title,i)=>({title,id:crypto.randomUUID(),date:day(i),done:i===2}))}
-function Workspace({weeks,teamName,scope,answer,save,enter,exit,reset,next,team,history=weeks}){
+function makeTasks(){return ['Согласовать сроки релиза','Освободить вечер от встреч','Обсудить дежурства','Выделить два часа без созвонов','Сверить нагрузку после релиза','Подготовить повестку встречи'].map((title,i)=>({title,id:crypto.randomUUID(),date:day(i),done:i===2}))}
+function Workspace({surveyTab,weeks,teamName,scope,answer,save,enter,exit,reset,next,team,history=weeks}){
  const demo=!!save, last=weeks.length-1, now=weeks[last]
  const [pos,select]=useState(()=>now.is_visible?last:(weeks.findLastIndex(w=>w.is_visible)<0?last:weeks.findLastIndex(w=>w.is_visible)))
- const [page,go]=useState('radar'),[modal,setModal]=useState(null),[note,tell]=useState('')
+ const [page,go]=useState(location.hash==='#office'?'office':'radar'),[modal,setModal]=useState(null),[note,tell]=useState('')
  const lead=demo||team?.role==='lead'
- const [plans,list]=useState([]),[busy,wait]=useState(false),[err,fail]=useState('')
+ const seed=()=>demo?[
+ {id:'focus',metric:'avg_stress',baseline:weeks[4].week_start,due:weeks[7].week_start,measure:2,owner_role:'team',stage:'active',target:4},
+ {id:'release',metric:'avg_overtime',baseline:weeks[2].week_start,due:weeks[3].week_start,reviewed:weeks[3].week_start,measure:0,owner_role:'lead',stage:'done',target:2,snapshot:1},
+ {id:'shift',metric:'avg_fatigue',baseline:weeks[3].week_start,due:weeks[4].week_start,reviewed:weeks[4].week_start,measure:1,owner_role:'team',stage:'revise',target:3,snapshot:6}
+ ]:[]
+ const [plans,list]=useState(seed),[busy,wait]=useState(false),[err,fail]=useState('')
  const base=baseline(history)
  const count=base?topics.filter(t=>base[t.key]>=t.threshold).length:0
  useEffect(()=>{
@@ -109,10 +115,10 @@ function Workspace({weeks,teamName,scope,answer,save,enter,exit,reset,next,team,
  list(old=>old.map(x=>x.id===p.id?(Array.isArray(saved)?saved[0]:saved):x));tell('Результат зафиксирован')
  }catch(e){tell(e.message)}finally{wait(false)}
  }
- const menu=<><button aria-pressed={page==='radar'} onClick={()=>go('radar')}><I n="grid"/>Обзор</button>
+ const menu=<><button aria-pressed={page==="office"} onClick={()=>go("office")}><I n="user"/>Офис</button><button aria-pressed={page==="help"} onClick={()=>go("help")}><I n="pulse"/>Поддержка</button><button aria-pressed={page==="archive"} onClick={()=>go("archive")}><I n="calendar"/>Опросы</button><button aria-pressed={page==='radar'} onClick={()=>go('radar')}><I n="grid"/>Обзор</button>
  <button aria-pressed={page==='signals'} onClick={()=>go('signals')}><I n="bolt"/>Сигналы <b>{count}</b></button>
- <button aria-pressed={page==='plans'} onClick={()=>go('plans')}><I n="clock"/>Решения <b>{plans.filter(p=>p.stage==='active').length}</b></button></>
- const storage='br:tasks:'+scope
+ <button aria-pressed={page==='plans'} onClick={()=>go('plans')}><I n="clock"/>Решения <b>{plans.length}</b></button></>
+ const storage='br:tasks:'+(demo?'office-v1':scope)
  const [tasks,update]=useState(()=>{try{return JSON.parse(localStorage.getItem(storage))||(demo?makeTasks():[])}catch{return []}})
  useEffect(()=>{try{localStorage.setItem(storage,JSON.stringify(tasks))}catch{tell('Задачи доступны только до закрытия вкладки')}},[tasks,storage])
  useEffect(()=>{if(!note)return;const id=setTimeout(()=>tell(''),3400);return()=>clearTimeout(id)},[note])
@@ -129,19 +135,19 @@ function Workspace({weeks,teamName,scope,answer,save,enter,exit,reset,next,team,
  try{await navigator.clipboard.writeText(text);tell('Сводка скопирована')}catch{window.prompt('Скопируйте сводку',text)}
  }
  return <div className={'orbit '+(demo?'sandboxed':'embedded')}>
- {demo&&<header className="orbitHead"><Logo/><div className="crumb">Рабочее пространство <I n="next"/> Продукт</div><span className="tag">Демо</span><button className="ghostBtn" onClick={exit||(()=>enter('login'))}>{exit?'В кабинет':'Войти'}</button>{!exit&&<button className="ghostBtn signup" onClick={()=>enter('signup')}>Регистрация</button>}</header>}
+ {demo&&<header className="orbitHead"><Logo/><div className="crumb">Рабочее пространство <I n="next"/> Продукт</div><span className="tag">Демо</span><Theme/><button className="ghostBtn" onClick={exit||(()=>enter('login'))}>{exit?'В кабинет':'Войти'}</button>{!exit&&<button className="ghostBtn signup" onClick={()=>enter('signup')}>Регистрация</button>}</header>}
  <div className="orbitLayout">
  {demo&&<aside className="rail"><div className="identity"><strong>П</strong><div>Продукт<small>3 участника</small></div></div>
  {menu}
  <button onClick={openSurvey}><I n="pulse"/>Мой опрос{answer&&<I n="check"/>}</button>
  <button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}><I n="task"/>Задачи <b>{pending}</b></button>
- <button className="resetBtn" title="Сбросить пробный ответ" onClick={()=>{reset();list([]);select(last-1);go('radar');tell('Сценарий сброшен')}}><I n="reset"/>Сбросить демо</button>
+ <button className="resetBtn" title="Сбросить пробный ответ" onClick={()=>{reset();list(seed());select(last-1);go('radar');tell('Сценарий сброшен')}}><I n="reset"/>Сбросить демо</button>
  </aside>}
  <main className="workArea">
- {demo?<div className="line titleLine"><div><small>Продуктовая команда</small><h1>{({tasks:'Мои задачи',radar:'Нагрузка команды',signals:'Сигналы нагрузки',plans:'План действий'})[page]}</h1></div>
+ {demo?<div className="line titleLine"><div><small>Продуктовая команда</small><h1>{({office:'Наш офис',help:'Личная поддержка',archive:'Опросы команды',tasks:'Мои задачи',radar:'Нагрузка команды',signals:'Сигналы нагрузки',plans:'План действий'})[page]}</h1></div>
  <button className="action" onClick={page==='tasks'?()=>create(''):openSurvey}><I n={page==='tasks'?'plus':'pulse'}/>{page==='tasks'?'Новая задача':answer?'Изменить ответ':'Пройти опрос'}</button></div>:
  <div className="switches">{menu}<button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}>Мои задачи · {pending}</button></div>}
- {page==='signals'?<Signals rows={history} plans={plans} lead={lead} choose={choose} showPlans={()=>go('plans')}/>:page==='plans'?<Plans plans={plans} rows={history} demo={demo} lead={lead} busy={busy} finish={finish} review={()=>go('signals')} add={create} calendar={calendar} answerSurvey={openSurvey} next={()=>{next();select(last-1);go('signals');tell('Открыта новая неделя')}}/>:page==='tasks'?<Tasks {...board} all/>:<>
+ {page==='office'?<Office go={go} tasks={pending} plans={plans.length} relax={()=>setModal({type:'pause'})}/>:page==='help'?<Support add={create} pause={()=>setModal({type:'pause'})}/>:page==='archive'?<Archive weeks={weeks} open={demo?openSurvey:surveyTab}/>:page==='signals'?<Signals rows={history} plans={plans} lead={lead} choose={choose} showPlans={()=>go('plans')}/>:page==='plans'?<Plans plans={plans} rows={history} demo={demo} lead={lead} busy={busy} finish={finish} review={()=>go('signals')} add={create} calendar={calendar} answerSurvey={openSurvey} next={()=>{next();select(last-1);go('signals');tell('Открыта новая неделя')}}/>:page==='tasks'?<Tasks {...board} all/>:<>
  <button className="participate" onClick={()=>select(last)}>
  <span className="liveDot"/><strong>Эта неделя</strong><span>{weekLabel(now.week_start)}</span>
  <div className="dots">{[1,2,3].map(i=><i key={i} className={now.respondents>=i?'filled':''}/>)}</div>
@@ -162,8 +168,8 @@ function Workspace({weeks,teamName,scope,answer,save,enter,exit,reset,next,team,
  <button className="ghostBtn" onClick={()=>go("signals")}>Разобрать сигналы <I n="next"/></button></div>
  </>}
  </main></div>
- {modal&&<Modal title={modal.type==='plan'?'Выбор решения':modal.type==='task'?'Новая задача':'Мой опрос'} close={close}>
- {modal.type==='plan'?<Builder index={modal.index} rows={history} lead={lead} demo={demo} onSave={startPlan} error={err} busy={busy}/>:modal.type==='survey'?<Survey answer={answer} save={data=>{save(data);select(last);go(plans.some(p=>p.stage==='active')?'plans':'radar');close();tell(answer?'Сводка обновлена':'Получено 3 ответа · сводка открыта');window.scrollTo(0,0)}}/>:
+ {modal&&<Modal title={modal.type==='pause'?'Комната отдыха':modal.type==='plan'?'Выбор решения':modal.type==='task'?'Новая задача':'Мой опрос'} close={close}>
+ {modal.type==='pause'?<Pause/>:modal.type==='plan'?<Builder index={modal.index} rows={history} lead={lead} demo={demo} onSave={startPlan} error={err} busy={busy}/>:modal.type==='survey'?<Survey answer={answer} save={data=>{save(data);select(last);go(plans.some(p=>p.stage==='active')?'plans':'radar');close();tell(answer?'Сводка обновлена':'Получено 3 ответа · сводка открыта');window.scrollTo(0,0)}}/>:
  <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const title=f.get('title').trim();if(!title)return;update([{title,date:f.get('date'),done:false,id:crypto.randomUUID()},...tasks]);close();tell('Задача добавлена')}}>
  <label>Что нужно сделать<input name="title" required pattern=".*\S.*" maxLength={95} autoFocus defaultValue={modal.title} placeholder="Название задачи"/></label>
  <label>Срок<input name="date" required type="date" min={day()} defaultValue={day(1)}/></label>
@@ -172,7 +178,7 @@ function Workspace({weeks,teamName,scope,answer,save,enter,exit,reset,next,team,
  {note&&<div className="notice" role="status">{note}</div>}
  </div>
 }
-export function Overview({weeks,scope,teamName,team}){return <Workspace weeks={weeks.slice(-8)} history={weeks} team={team} scope={scope} teamName={teamName}/>}
+export function Overview({surveyTab,weeks,scope,teamName,team}){return <Workspace surveyTab={surveyTab} weeks={weeks.slice(-8)} history={weeks} team={team} scope={scope} teamName={teamName}/>}
 export function Demo({exit,enter}){
  const [answer,set]=useState(null),[past,keep]=useState(()=>sample(null).slice(0,-1))
  const current={...sample(answer).at(-1),week_start:plusWeek(past.at(-1).week_start,1)}

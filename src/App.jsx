@@ -1,3 +1,4 @@
+import {Theme} from './Rooms.jsx'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, isConfigured, rpc } from './lib/supabase.js'
 import { humanError, plural, K_ANON } from './lib/scale.js'
@@ -31,7 +32,7 @@ export default function App() {
     window.addEventListener('hashchange',update)
     return ()=>window.removeEventListener('hashchange',update)
   },[])
-  if((hash==='#demo'||hash==='#workspace') && session) return <Demo exit={()=>{location.hash=''; window.scrollTo(0,0)}}/>
+  if((hash==='#demo'||hash==='#workspace'||hash==='#office') && session) return <Demo exit={()=>{location.hash=''; window.scrollTo(0,0)}}/>
   if (!isConfigured) {
     return (
       <div className="auth-wrap">
@@ -82,7 +83,7 @@ function Dashboard({ session, requested }) {
     <div className="app">
       <aside className="side">
         <div className="side-top">
-          <Logo /><button className="link" onClick={()=>location.hash="demo"}>Демо</button>
+          <Logo /><Theme/><button className="link" onClick={()=>location.hash="demo"}>Демо</button>
         </div>
         <div className="side-section">
           <span className="mini-cap">Мои команды</span>
@@ -257,7 +258,7 @@ function TeamView({ team, survey, refresh, viewer }) {
 
           </div>
         )}
-        {tab === 'radar' && <Overview weeks={weeks} scope={team.id+":"+viewer} teamName={team.name} team={team} />}
+        {tab === 'radar' && <Overview surveyTab={()=>setTab("checkin")} weeks={weeks} scope={team.id+":"+viewer} teamName={team.name} team={team} />}
         {tab === 'me' && <MyHistory mine={mine} weeks={weeks.slice(-8)} />}
         {tab === 'team' && (
           <div className="card">
@@ -278,4 +279,5 @@ function TeamView({ team, survey, refresh, viewer }) {
     </div>
   )
 }
+
 
