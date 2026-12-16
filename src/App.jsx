@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, isConfigured, rpc } from './lib/supabase.js'
 import { humanError, plural, K_ANON } from './lib/scale.js'
-import Landing from './components/Landing.jsx'
+import {Home,Demo,Overview} from './Studio.jsx'
 import AuthPanel from './components/AuthPanel.jsx'
 import Logo from './components/Logo.jsx'
 import CheckIn from './components/CheckIn.jsx'
-import RadarView from './components/RadarView.jsx'
+
 import MyHistory from './components/MyHistory.jsx'
 
 const DEMO_CODE = 'DEMO42'
@@ -25,6 +25,13 @@ export default function App() {
     return () => sub.subscription.unsubscribe()
   }, [])
 
+  const [hash,setHash]=useState(location.hash)
+  useEffect(()=>{
+    const update=()=>setHash(location.hash)
+    window.addEventListener('hashchange',update)
+    return ()=>window.removeEventListener('hashchange',update)
+  },[])
+  if(hash==='#demo') return <Demo exit={()=>{location.hash=''; window.scrollTo(0,0)}}/>
   if (!isConfigured) {
     return (
       <div className="auth-wrap">
@@ -37,20 +44,21 @@ export default function App() {
     )
   }
   if (session === undefined) return <div className="boot"><Logo size={44} /></div>
-  if (session) return <Dashboard session={session} />
+  if (session) return <Dashboard key={session.user.id+hash} session={session} requested={hash.startsWith('#survey/')?hash.slice(8):null} />
 
   if (screen.name === 'auth') {
     return <AuthPanel initialMode={screen.mode} intent={screen.intent} onBack={() => setScreen({ name: 'landing' })} />
   }
-  return (
-    <Landing onStart={(mode) => {
-      if (mode === 'demo') store.set('br:intent', 'demo')
-      setScreen({ name: 'auth', mode: mode === 'login' ? 'login' : 'signup', intent: mode === 'demo' ? 'demo' : null })
-    }} />
-  )
+  return <>
+    {hash.startsWith('#survey/') && <div className="shell prompt">Войдите в аккаунт участника, чтобы открыть опрос своей команды.</div>}
+    <Home start={mode=>{
+      if(mode==='demo'){location.hash='demo';window.scrollTo(0,0);return}
+      setScreen({name:'auth',mode})
+    }}/>
+  </>
 }
 
-function Dashboard({ session }) {
+function Dashboard({ session, requested }) {
   const [teams, setTeams] = useState(null)
   const [teamId, setTeamId] = useState(store.get('br:team'))
   const [error, setError] = useState('')
@@ -61,21 +69,15 @@ function Dashboard({ session }) {
     try {
       const list = await rpc('my_teams')
       setTeams(list)
-      const want = preferId || store.get('br:team')
-      const pick = list.find((t) => t.id === want) || list[0]
+      setError('')
+      const want = preferId || requested || store.get('br:team')
+      if(requested && !preferId && !list.some(t=>t.id===requested)) setError('Команда из ссылки недоступна. Вступите по коду приглашения или смените аккаунт.')
+      const pick = list.find((t) => t.id === want) || (!requested && list[0])
       setTeamId(pick ? pick.id : null)
     } catch (e) { setError(humanError(e)) }
-  }, [])
+  }, [requested])
 
-  useEffect(() => {
-    (async () => {
-      if (store.get('br:intent') === 'demo') {
-        store.set('br:intent', null)
-        try { const t = await rpc('join_team', { p_code: DEMO_CODE }); await loadTeams(t.id); return } catch {}
-      }
-      loadTeams()
-    })()
-  }, [loadTeams])
+  useEffect(() => { loadTeams() }, [loadTeams])
 
   useEffect(() => { store.set('br:team', teamId) }, [teamId])
 
@@ -85,13 +87,13 @@ function Dashboard({ session }) {
     <div className="app">
       <aside className="side">
         <div className="side-top">
-          <Logo />
+          <Logo /><button className="link" onClick={()=>location.hash="demo"}>Демо</button>
         </div>
         <div className="side-section">
           <span className="mini-cap">Мои команды</span>
           <nav className="team-list">
             {teams?.map((t) => (
-              <button key={t.id} className={`team-item ${t.id === teamId ? 'on' : ''}`} onClick={() => setTeamId(t.id)}>
+              <button key={t.id} className={`team-item ${t.id === teamId ? 'on' : ''}`} onClick={() => {setError("");setTeamId(t.id);if(requested)location.hash="survey/"+t.id}}>
                 <span className="team-ava">{t.name.slice(0, 1).toUpperCase()}</span>
                 <span className="team-meta">
                   <b>{t.name}</b>
@@ -122,7 +124,7 @@ function Dashboard({ session }) {
         {teams === null ? (
           <div className="skeleton" />
         ) : team ? (
-          <TeamView key={team.id} team={team} />
+          <TeamView key={team.id} team={team} survey={team.id===requested} refresh={()=>loadTeams(team.id)} />
         ) : (
           <Empty onCreate={() => setModal('create')} onJoin={() => setModal('join')} onDemo={async () => {
             try { const t = await rpc('join_team', { p_code: DEMO_CODE }); loadTeams(t.id) } catch (e) { setError(humanError(e)) }
@@ -143,7 +145,7 @@ function Empty({ onCreate, onJoin, onDemo }) {
       <div className="choice-grid">
         <button className="card choice" onClick={onCreate}><b>Я руководитель</b><span>Создам команду и получу код приглашения</span></button>
         <button className="card choice" onClick={onJoin}><b>Меня пригласили</b><span>Введу код от руководителя</span></button>
-        <button className="card choice hot" onClick={onDemo}><b>Посмотреть демо</b><span>Команда с историей за 8 недель</span></button>
+        <button className="card choice hot" onClick={onDemo}><b>Посмотреть демо</b><span>Общая команда Supabase. Используйте вымышленные оценки.</span></button>
       </div>
     </div>
   )
@@ -180,13 +182,17 @@ function TeamModal({ kind, onClose, onDone }) {
   )
 }
 
-function TeamView({ team }) {
+function TeamView({ team, survey, refresh }) {
   const [weeks, setWeeks] = useState(null)
   const [mine, setMine] = useState([])
   const [roster, setRoster] = useState(null)
   const [tab, setTab] = useState(null)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState('')
+  async function copy(value,message) {
+    try {await navigator.clipboard.writeText(value);setCopied(message);setTimeout(()=>setCopied(''),2500)}
+    catch {window.prompt('Скопируйте вручную',value)}
+  }
 
   const load = useCallback(async () => {
     try {
@@ -206,11 +212,11 @@ function TeamView({ team }) {
     load().then((r) => {
       if (!r) return
       const cw = r.radar[r.radar.length - 1]?.week_start
-      setTab(r.own.some((c) => c.week_start === cw) ? 'radar' : 'checkin')
+      setTab(!survey && (team.role==='lead'||team.is_demo||r.own.some(c=>c.week_start===cw))?'radar':'checkin')
     })
-  }, [load])
+  }, [load, survey, team.role, team.is_demo])
 
-  if (error) return <p className="err banner">{error}</p>
+  if (error) return <p className="err banner">{error} <button className="btn" onClick={()=>location.reload()}>Повторить</button></p>
   if (!weeks || !tab) return <div className="skeleton" />
 
   const current = weeks[weeks.length - 1]
@@ -227,14 +233,17 @@ function TeamView({ team }) {
             {current.respondents < K_ANON && ` — до открытия радара нужно ещё ${K_ANON - current.respondents}`}
           </p>
         </div>
-        {team.invite_code && (
-          <button className="invite" onClick={() => { navigator.clipboard?.writeText(team.invite_code); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
-            <small>{copied ? 'Скопировано' : 'Код приглашения'}</small>
-            <b className="mono">{team.invite_code}</b>
-          </button>
-        )}
+        <div className="tools">
+          {team.invite_code && !team.is_demo && <button className="invite" onClick={()=>copy(team.invite_code,'Код скопирован')}>
+            <small>Код приглашения</small><b className="mono">{team.invite_code}</b>
+          </button>}
+          <button className="btn small" title="Для участников команды. Можно добавить в задачу CRM" onClick={()=>copy(location.origin+location.pathname+'#survey/'+team.id,'Ссылка скопирована')}>Ссылка на опрос</button>
+          <button className="btn small" onClick={()=>{load();refresh();setCopied('');}}>Обновить</button>
+          <small role="status">{copied}</small>
+        </div>
       </header>
 
+      {team.is_demo && <p className="fine">Общая демо-команда Supabase. Используйте только вымышленные оценки. Для примера с тремя ответами откройте «Демо».</p>}
       <div className="tabs" role="tablist">
         {[
           ['checkin', myCurrent ? 'Мой чек-ин ✓' : 'Чек-ин'],
@@ -252,7 +261,7 @@ function TeamView({ team }) {
             <CheckIn team={team} existing={myCurrent} respondents={current.respondents + (myCurrent ? 0 : 1)} onSaved={load} />
             <aside className="card side-note">
               <h3>Как считается индекс</h3>
-              <p>Индекс 0–100 = усталость × 40% + стресс × 40% + переработки × 20% (до 20 часов).</p>
+              <p>Усталость и стресс переводятся из шкалы 1–10 в 0–40 баллов каждая. За каждый час переработки добавляется один балл, максимум 20.</p>
               <ul className="zones">
                 <li><i className="z-calm" />0–34 · спокойно</li>
                 <li><i className="z-warm" />35–59 · напряжение</li>
@@ -262,7 +271,7 @@ function TeamView({ team }) {
             </aside>
           </div>
         )}
-        {tab === 'radar' && <RadarView weeks={weeks} team={team} />}
+        {tab === 'radar' && <Overview weeks={weeks} />}
         {tab === 'me' && <MyHistory mine={mine} weeks={weeks} />}
         {tab === 'team' && (
           <div className="card">
