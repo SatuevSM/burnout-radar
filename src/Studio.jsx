@@ -1,10 +1,10 @@
-import {Theme,Office,Support,Pause,Archive} from './Rooms.jsx'
+import {Support,Pause,Archive} from './Rooms.jsx'
 import {supabase,rpc} from './lib/supabase.js'
 import {Signals,Builder,Plans,baseline,plusWeek,topics} from './Cycle.jsx'
 import {useEffect,useRef,useState} from 'react'
 import Logo from './components/Logo.jsx'
 import ThermalRadar from './components/ThermalRadar.jsx'
-import {sample} from './sample.js'
+import {Office} from './Loft.jsx'
 import {weekLabel,shortDate,fmt,zone,burnoutIndex,plural} from './lib/scale.js'
 import './studio.css'
 
@@ -42,18 +42,6 @@ function Modal({children,close,title}){
  return <dialog className="orbDialog" ref={ref} onCancel={close} aria-label={title} onClick={e=>{if(e.target===ref.current)close()}}>
  <div><div className="line"><h3>{title}</h3><button className="ic" onClick={close} aria-label="Закрыть"><I n="close"/></button></div>{children}</div></dialog>
 }
-function Survey({answer,save}){
- const [data,set]=useState(answer||[5,5,0])
- return <form onSubmit={e=>{e.preventDefault();save(data)}}>
- <p>Как прошла эта неделя?</p>
- {['Усталость','Стресс','Часы сверх нормы'].map((t,i)=><label key={t} className="sliderRow" style={{'--accent':tones[i+1]}}>
- <span className="line">{t}<b>{data[i]} {i===2?'ч':'из 10'}</b></span>
- <input type="range" min={i===2?0:1} max={i===2?60:10} value={data[i]} onChange={e=>set(data.map((x,j)=>i===j?+e.target.value:x))}/>
- <span className="line"><small>{['Полон сил','Спокойно','0 часов'][i]}</small><small>{['Без сил','Очень напряжённо','60 часов'][i]}</small></span></label>)}
- <div className="line personal"><span>Мой индекс нагрузки</span><b style={{color:signal(burnoutIndex(...data))}}>{burnoutIndex(...data)} / 100</b></div>
- <button className="action full">{answer?'Обновить ответ':'Отправить ответ'} <I n="check"/></button>
- <small>Пробный опрос. Оценки останутся в этой вкладке.</small></form>
-}
 function Plot({weeks,pos,select}){
  const [metric,change]=useState(0),[span,setSpan]=useState(8)
  const key=fields[metric], rows=weeks.slice(-span), offset=weeks.length-rows.length
@@ -78,24 +66,23 @@ function Tasks({tasks,toggle,create,all=false}){
  <button className="tick" aria-label={t.title} aria-pressed={t.done} onClick={()=>toggle(t.id)}>{t.done&&<I n="check"/>}</button>
  <div><span>{t.title}</span><small>{t.done?'Выполнено':t.date===day()?'Сегодня':new Date(t.date+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'})}</small></div>
  <button className="ic" aria-label="Скачать событие календаря" title="В календарь · .ics" onClick={()=>calendar(t)}><I n="calendar"/></button></div>)}
- <small>План хранится в этом браузере</small></section>
+ <small>Ваши задачи видны только вам</small></section>
 }
-function makeTasks(){return ['Согласовать сроки релиза','Освободить вечер от встреч','Обсудить дежурства','Выделить два часа без созвонов','Сверить нагрузку после релиза','Подготовить повестку встречи'].map((title,i)=>({title,id:crypto.randomUUID(),date:day(i),done:i===2}))}
-function Workspace({surveyTab,weeks,teamName,scope,answer,save,enter,exit,reset,next,team,history=weeks}){
- const demo=!!save, last=weeks.length-1, now=weeks[last]
+function Workspace({receipt,clear,mine,surveyTab,weeks,teamName,scope,answer,save,enter,exit,reset,next,team,history=weeks}){
+ const demo=false, last=weeks.length-1, now=weeks[last]
  const [pos,select]=useState(()=>now.is_visible?last:(weeks.findLastIndex(w=>w.is_visible)<0?last:weeks.findLastIndex(w=>w.is_visible)))
- const [page,go]=useState(location.hash==='#office'?'office':'radar'),[modal,setModal]=useState(null),[note,tell]=useState('')
- const lead=demo||team?.role==='lead'
- const seed=()=>demo?[
- {id:'focus',metric:'avg_stress',baseline:weeks[4].week_start,due:weeks[7].week_start,measure:2,owner_role:'team',stage:'active',target:4},
- {id:'release',metric:'avg_overtime',baseline:weeks[2].week_start,due:weeks[3].week_start,reviewed:weeks[3].week_start,measure:0,owner_role:'lead',stage:'done',target:2,snapshot:1},
- {id:'shift',metric:'avg_fatigue',baseline:weeks[3].week_start,due:weeks[4].week_start,reviewed:weeks[4].week_start,measure:1,owner_role:'team',stage:'revise',target:3,snapshot:6}
- ]:[]
- const [plans,list]=useState(seed),[busy,wait]=useState(false),[err,fail]=useState('')
+ const [page,go]=useState(!receipt&&location.hash==='#office'?'office':'radar'),[modal,setModal]=useState(null),[note,tell]=useState('')
+ const lead=team?.role==='lead'
+ const [plans,list]=useState([]),[busy,wait]=useState(false),[err,fail]=useState('')
  const base=baseline(history)
- const count=base?topics.filter(t=>base[t.key]>=t.threshold).length:0
+ const recent=now.is_visible?now:base
+ const alerts=recent?topics.filter(t=>recent[t.key]>=t.threshold):[]
+ const count=alerts.length
+ const trend=recent&&weeks.filter(r=>r.is_visible&&r.week_start<recent.week_start).at(-1)
+ const high=mine&&(mine.overtime_hours>=5?3:mine.stress>=7?2:mine.fatigue>=7?1:4)
+ const [suggest,setSuggest]=useState(null)
  useEffect(()=>{
- if(demo)return
+
  let live=true
  supabase.from('radar_plans').select('*').eq('team_id',team.id).order('created_at',{ascending:false}).then(({data,error})=>{if(live){if(error)tell('Не удалось загрузить решения');else list(data)}})
  return ()=>{live=false}
@@ -104,56 +91,77 @@ function Workspace({surveyTab,weeks,teamName,scope,answer,save,enter,exit,reset,
  async function startPlan(params){
  wait(true);fail('')
  try{
- const p=demo?{id:crypto.randomUUID(),metric:params.p_metric,baseline:base.week_start,due:now.week_start,measure:params.p_measure,owner_role:params.p_role,target:base[params.p_metric]-params.p_drop,stage:'active'}:await rpc('plan_start',{p_team:team.id,...params})
+ const p=await rpc('plan_start',{p_team:team.id,...params})
  list(existing=>[Array.isArray(p)?p[0]:p,...existing]);close();go('plans');tell('План запущен');window.scrollTo(0,0)
  }catch(e){fail(e.code==='23505'?'План уже активен. Обновите страницу.':e.message)}finally{wait(false)}
  }
  async function finish(p,w){
  wait(true)
  try{
- const saved=demo?{...p,reviewed:w.week_start,snapshot:w[p.metric],stage:w[p.metric]<=p.target?'done':'revise'}:await rpc('plan_finish',{p_id:p.id,p_week:w.week_start})
+ const saved=await rpc('plan_finish',{p_id:p.id,p_week:w.week_start})
  list(old=>old.map(x=>x.id===p.id?(Array.isArray(saved)?saved[0]:saved):x));tell('Результат зафиксирован')
  }catch(e){tell(e.message)}finally{wait(false)}
  }
  const menu=<><button aria-pressed={page==="office"} onClick={()=>go("office")}><I n="user"/>Офис</button><button aria-pressed={page==="help"} onClick={()=>go("help")}><I n="pulse"/>Поддержка</button><button aria-pressed={page==="archive"} onClick={()=>go("archive")}><I n="calendar"/>Опросы</button><button aria-pressed={page==='radar'} onClick={()=>go('radar')}><I n="grid"/>Обзор</button>
- <button aria-pressed={page==='signals'} onClick={()=>go('signals')}><I n="bolt"/>Сигналы <b>{count}</b></button>
+ <button aria-pressed={page==='signals'} onClick={()=>go('signals')}><I n="bolt"/>Тревоги <b>{count}</b></button>
  <button aria-pressed={page==='plans'} onClick={()=>go('plans')}><I n="clock"/>Решения <b>{plans.length}</b></button></>
- const storage='br:tasks:'+(demo?'office-v1':scope)
- const [tasks,update]=useState(()=>{try{return JSON.parse(localStorage.getItem(storage))||(demo?makeTasks():[])}catch{return []}})
- useEffect(()=>{try{localStorage.setItem(storage,JSON.stringify(tasks))}catch{tell('Задачи доступны только до закрытия вкладки')}},[tasks,storage])
- useEffect(()=>{if(!note)return;const id=setTimeout(()=>tell(''),3400);return()=>clearTimeout(id)},[note])
+
+ const [tasks,update]=useState([])
+ useEffect(()=>{
+ let live=true
+ supabase.from('radar_tasks').select('*').eq('team_id',team.id).order('created_at',{ascending:false}).order('date').then(({data,error})=>{if(live){if(error)tell('Ошибка загрузки задач');else update(data)}})
+ return ()=>{live=false}
+ },[team.id])
+ async function addTask(e){
+ e.preventDefault();if(busy)return
+ const f=new FormData(e.currentTarget),title=f.get('title').trim()
+ if(!title)return
+ wait(true)
+ const {data,error}=await supabase.from('radar_tasks').insert({team_id:team.id,title,date:f.get('date')}).select().single()
+ wait(false);if(error){tell('Задача не сохранена');return}
+ update(old=>[data,...old]);close();tell('Добавлено в личный план')
+ }
+  useEffect(()=>{if(!note)return;const id=setTimeout(()=>tell(''),3400);return()=>clearTimeout(id)},[note])
  useEffect(()=>{if(now.is_visible)select(last)},[now.is_visible,now.week_start])
  const w=weeks[pos],v=w.is_visible?w.burnout_index:null,prev=weeks[pos-1],pending=tasks.filter(t=>!t.done).length
  const action=v==null?'Напомнить команде об опросе':v>=60?'Перенести несрочные задачи':v>=35?'Сверить приоритеты спринта':'Запланировать встречу по итогам недели'
  const create=title=>setModal({type:'task',title})
- const toggle=id=>{update(tasks.map(t=>t.id===id?{...t,done:!t.done}:t));tell(tasks.find(t=>t.id===id).done?'Задача возвращена в работу':'Задача выполнена ✓')}
+ const toggle=async id=>{
+ const done=!tasks.find(t=>t.id===id).done
+ const {error}=await supabase.from('radar_tasks').update({done}).eq('id',id).select('id').single()
+ if(error)return tell('Не удалось обновить задачу')
+ update(old=>old.map(t=>t.id===id?{...t,done}:t));tell(done?'Задача выполнена ✓':'Возвращено в работу')
+ }
  const board={tasks,create,toggle}
- const openSurvey=()=>{if(plans.some(p=>p.reviewed===now.week_start)){go('plans');tell('Неделя завершена. Перейдите к следующей неделе.')}else setModal({type:'survey'})}
+ const openSurvey=surveyTab
  const close=()=>setModal(null)
  async function copy(){
  const text=teamName+' · '+weekLabel(w.week_start)+'\n'+(w.is_visible?'Индекс нагрузки '+v+'/100. Усталость '+fmt(w.avg_fatigue)+'/10, стресс '+fmt(w.avg_stress)+'/10, переработки '+fmt(w.avg_overtime)+' ч.\nНа встрече — '+action.toLowerCase()+'.':'Сводка пока закрыта.')
  try{await navigator.clipboard.writeText(text);tell('Сводка скопирована')}catch{window.prompt('Скопируйте сводку',text)}
  }
  return <div className={'orbit '+(demo?'sandboxed':'embedded')}>
- {demo&&<header className="orbitHead"><Logo/><div className="crumb">Рабочее пространство <I n="next"/> Продукт</div><span className="tag">Демо</span><Theme/><button className="ghostBtn" onClick={exit||(()=>enter('login'))}>{exit?'В кабинет':'Войти'}</button>{!exit&&<button className="ghostBtn signup" onClick={()=>enter('signup')}>Регистрация</button>}</header>}
  <div className="orbitLayout">
- {demo&&<aside className="rail"><div className="identity"><strong>П</strong><div>Продукт<small>3 участника</small></div></div>
- {menu}
- <button onClick={openSurvey}><I n="pulse"/>Мой опрос{answer&&<I n="check"/>}</button>
- <button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}><I n="task"/>Задачи <b>{pending}</b></button>
- <button className="resetBtn" title="Сбросить пробный ответ" onClick={()=>{reset();list(seed());select(last-1);go('radar');tell('Сценарий сброшен')}}><I n="reset"/>Сбросить демо</button>
- </aside>}
  <main className="workArea">
- {demo?<div className="line titleLine"><div><small>Продуктовая команда</small><h1>{({office:'Наш офис',help:'Личная поддержка',archive:'Опросы команды',tasks:'Мои задачи',radar:'Нагрузка команды',signals:'Сигналы нагрузки',plans:'План действий'})[page]}</h1></div>
- <button className="action" onClick={page==='tasks'?()=>create(''):openSurvey}><I n={page==='tasks'?'plus':'pulse'}/>{page==='tasks'?'Новая задача':answer?'Изменить ответ':'Пройти опрос'}</button></div>:
- <div className="switches">{menu}<button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}>Мои задачи · {pending}</button></div>}
- {page==='office'?<Office go={go} tasks={pending} plans={plans.length} relax={()=>setModal({type:'pause'})}/>:page==='help'?<Support add={create} pause={()=>setModal({type:'pause'})}/>:page==='archive'?<Archive weeks={weeks} open={demo?openSurvey:surveyTab}/>:page==='signals'?<Signals rows={history} plans={plans} lead={lead} choose={choose} showPlans={()=>go('plans')}/>:page==='plans'?<Plans plans={plans} rows={history} demo={demo} lead={lead} busy={busy} finish={finish} review={()=>go('signals')} add={create} calendar={calendar} answerSurvey={openSurvey} next={()=>{next();select(last-1);go('signals');tell('Открыта новая неделя')}}/>:page==='tasks'?<Tasks {...board} all/>:<>
+ <div className="switches">{menu}<button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}>Мои задачи · {pending}</button></div>
+ {receipt&&page==='radar'&&<section className="tile received" role="status"><div className="line"><h3>{receipt.edited?'Ответ обновлён':'Ответ сохранён'} · {now.respondents} отв.</h3><button className="ghostBtn" onClick={clear}>Скрыть</button></div>
+ <p>{now.is_visible?(receipt.previous.is_visible?'Индекс команды '+receipt.previous.burnout_index+' → '+now.burnout_index:'Порог достигнут. Открыта сводка недели · '+now.burnout_index+'/100'):'До открытия сводки ещё '+(3-now.respondents)+' отв.'}</p>
+ {mine&&<button className="action" onClick={()=>{setSuggest(high);go('help')}}>{['','Мой план восстановления','Разобрать напряжение','Сократить переработки','Защитить время для работы'][high]} →</button>}</section>}
+ {page==='signals'&&<><section className="tile monitor"><div className="line"><h3>Тревоги команды</h3><small>{recent?weekLabel(recent.week_start):'Ждём три ответа'}</small></div>
+ {recent&&!count&&<p>Превышений нет. Продолжайте еженедельный опрос.</p>}
+ {alerts.map(t=>{const active=plans.find(p=>p.stage==='active'&&p.metric===t.key)
+ return <div key={t.key} className="watch"><div><b>{t.label} · {fmt(recent[t.key])}{t.unit}</b><small>{trend&&trend[t.key]>=t.threshold?'Повторный сигнал':'Выше нормы'} · {active?'Цель ≤ '+active.target+t.unit:'Решение ещё не выбрано'}</small></div>
+ <button className="ghostBtn" onClick={()=>active?go('plans'):base?choose(topics.indexOf(t)):create(t.choices[0][0])}>{active?'К решению':base&&lead?'Выбрать меру':'Действия'} →</button></div>})}
+ <small>Текущая неделя обновляется после каждого ответа. Цели считаются от последней завершённой недели.</small></section>
+ <details className="tile"><summary>История тревог</summary>{weeks.filter(r=>r.is_visible).reverse().map(r=><p key={r.week_start}>{weekLabel(r.week_start)} · {topics.filter(t=>r[t.key]>=t.threshold).map(t=>t.label+' '+fmt(r[t.key])+t.unit).join(' / ')||'Без превышений'}</p>)}</details></>}
+ {page==='plans'&&now.is_visible&&plans.filter(p=>p.stage==='active'&&p.due<=now.week_start).map(p=><div className="tile" key={p.id}><b>Промежуточная проверка · {topics.find(t=>t.key===p.metric)?.label}</b><p>Сейчас {fmt(now[p.metric])} при цели ≤ {p.target}. {now[p.metric]<=p.target?'Удерживайте режим до конца недели.':'Цель пока не достигнута. Обсудите препятствия на ближайшей встрече.'}</p></div>)}
+ {page==='office'?<Office survey={surveyTab} now={now} count={count} score={weeks.findLast(x=>x.is_visible)?.burnout_index} go={go} tasks={pending} plans={plans.length} relax={()=>setModal({type:'pause'})}/>:page==='help'?<Support initial={suggest} add={create} pause={()=>setModal({type:'pause'})}/>:page==='archive'?<Archive weeks={weeks} open={demo?openSurvey:surveyTab}/>:page==='signals'?<Signals rows={history} plans={plans} lead={lead} choose={choose} showPlans={()=>go('plans')}/>:page==='plans'?<Plans plans={plans} rows={history} demo={demo} lead={lead} busy={busy} finish={finish} review={()=>go('signals')} add={create} calendar={calendar} answerSurvey={openSurvey} next={()=>{next();select(last-1);go('signals');tell('Открыта новая неделя')}}/>:page==='tasks'?<Tasks {...board} all/>:<>
  <button className="participate" onClick={()=>select(last)}>
  <span className="liveDot"/><strong>Эта неделя</strong><span>{weekLabel(now.week_start)}</span>
  <div className="dots">{[1,2,3].map(i=><i key={i} className={now.respondents>=i?'filled':''}/>)}</div>
  <span>{now.respondents} {plural(now.respondents,['ответ','ответа','ответов'])} · {now.is_visible?'сводка открыта':'до открытия '+(3-now.respondents)}</span><I n="next"/></button>
  <div className="line period"><div><button className="ic" disabled={pos===0} aria-label="Предыдущая неделя" onClick={()=>select(pos-1)}><I n="back"/></button><b>{weekLabel(w.week_start)}</b><button className="ic" disabled={pos===last} aria-label="Следующая неделя" onClick={()=>select(pos+1)}><I n="next"/></button></div>
  <button className="ghostBtn" onClick={copy}><I n="copy"/>Скопировать сводку</button></div>
+ {count>0&&recent===w&&<button className="alertStrip" onClick={()=>go('signals')}>Требуют внимания · {alerts.map(t=>t.label.toLowerCase()).join(', ')} <b>Разобрать →</b></button>}
  <div className="heroGrid">
  <section className="tile heat">
  <div className="wheel"><ThermalRadar compact weeks={weeks} selected={w.week_start} onSelect={date=>select(weeks.findIndex(r=>r.week_start===date))} center={<text className="radar-center-num" fill="white" x="200" y="211">{v??'—'}</text>}/></div>
@@ -169,22 +177,13 @@ function Workspace({surveyTab,weeks,teamName,scope,answer,save,enter,exit,reset,
  </>}
  </main></div>
  {modal&&<Modal title={modal.type==='pause'?'Комната отдыха':modal.type==='plan'?'Выбор решения':modal.type==='task'?'Новая задача':'Мой опрос'} close={close}>
- {modal.type==='pause'?<Pause/>:modal.type==='plan'?<Builder index={modal.index} rows={history} lead={lead} demo={demo} onSave={startPlan} error={err} busy={busy}/>:modal.type==='survey'?<Survey answer={answer} save={data=>{save(data);select(last);go(plans.some(p=>p.stage==='active')?'plans':'radar');close();tell(answer?'Сводка обновлена':'Получено 3 ответа · сводка открыта');window.scrollTo(0,0)}}/>:
- <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const title=f.get('title').trim();if(!title)return;update([{title,date:f.get('date'),done:false,id:crypto.randomUUID()},...tasks]);close();tell('Задача добавлена')}}>
+ {modal.type==='pause'?<Pause/>:modal.type==='plan'?<Builder index={modal.index} rows={history} lead={lead} demo={demo} onSave={startPlan} error={err} busy={busy}/>:
+ <form onSubmit={addTask}>
  <label>Что нужно сделать<input name="title" required pattern=".*\S.*" maxLength={95} autoFocus defaultValue={modal.title} placeholder="Название задачи"/></label>
  <label>Срок<input name="date" required type="date" min={day()} defaultValue={day(1)}/></label>
- <button className="action full">Добавить задачу</button></form>}
+ <button className="action full" disabled={busy}>Добавить задачу</button></form>}
  </Modal>}
  {note&&<div className="notice" role="status">{note}</div>}
  </div>
 }
-export function Overview({surveyTab,weeks,scope,teamName,team}){return <Workspace surveyTab={surveyTab} weeks={weeks.slice(-8)} history={weeks} team={team} scope={scope} teamName={teamName}/>}
-export function Demo({exit,enter}){
- const [answer,set]=useState(null),[past,keep]=useState(()=>sample(null).slice(0,-1))
- const current={...sample(answer).at(-1),week_start:plusWeek(past.at(-1).week_start,1)}
- const history=[...past,current]
- return <Workspace weeks={history.slice(-8)} history={history} scope="preview" teamName="Команда продукта" answer={answer} save={set}
- next={()=>{keep(history);set(null)}} reset={()=>{set(null);keep(sample(null).slice(0,-1))}} exit={exit} enter={enter}/>
-}
-export function Home({start}){return <Demo enter={start}/>}
-
+export function Overview({receipt,clear,mine,surveyTab,weeks,scope,teamName,team}){return <Workspace receipt={receipt} clear={clear} mine={mine} surveyTab={surveyTab} weeks={weeks.slice(-8)} history={weeks} team={team} scope={scope} teamName={teamName}/>}

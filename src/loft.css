@@ -1,0 +1,45 @@
+.app .main,.team-view,.tab-body,.orbitLayout,.workArea{min-width:0}
+.app .main{max-width:1440px;padding:24px clamp(14px,2.4vw,40px)}
+.app .team-head{align-items:center;margin-bottom:16px;gap:12px}
+.app .team-head h1{font-size:clamp(22px,2.3vw,34px);margin:4px 0}
+.app .team-head p{margin:4px 0;font-size:14px}
+.app .tools{gap:7px;flex-wrap:wrap}
+.app .side-top,.app .tools,.app .side-actions{display:flex;align-items:center;flex-wrap:wrap}
+.app .side-top{justify-content:space-between;gap:8px}
+.app .tabs{margin-bottom:8px;overflow:auto}
+.app .orbit.embedded .workArea{padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.app .orbit.embedded .workArea>.switches{display:flex;gap:5px;flex-wrap:wrap;margin:0;padding:6px;background:#818aaa10;border-radius:16px}
+.app .orbit.embedded .workArea>.switches button{display:inline-flex;align-items:center;gap:6px;padding:10px 11px;border-radius:11px;font-size:14px}
+.app .orbit.embedded .workArea>.switches button[aria-pressed=true]{background:#ff986d;color:#27182a}
+.loft{border-radius:23px;overflow:hidden;background:radial-gradient(ellipse at 48% 45%,#39496b,#151b2c 74%);color:#fff}
+.lobby,.watch,.alertStrip,.zoneKeys{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.lobby{padding:20px 22px 0}
+.lobby>div{margin-right:auto}
+.loft .lobby small,.loft .zoneKeys small{color:#bdc9df;display:block}
+.loft .lobby h2{margin:4px 0;font-size:clamp(16px,2vw,24px);color:#fff}
+.lobby em{font-style:normal;color:#ffaf82}
+.diorama{position:relative;aspect-ratio:1.57;min-height:295px;max-height:650px}
+.viewport,.diorama>span{position:absolute;inset:0 0 25px;display:grid;place-items:center;min-width:0;overflow:hidden}
+.viewport canvas{touch-action:pan-y;position:absolute;inset:0}
+.camera{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);display:flex;background:#11182dcc;border-radius:18px;white-space:nowrap}
+.loft .camera button,.loft .zoneKeys button{background:none;border:0;color:#fff;padding:9px 13px;cursor:pointer}
+.loft .zoneKeys{padding:14px;gap:8px;display:grid;grid-template-columns:repeat(4,1fr)}
+.loft .zoneKeys button{text-align:left;background:#ffffff0c;border:1px solid #ffffff21;border-radius:13px;border-top:3px solid #859dff}
+.loft .zoneKeys button:nth-child(2){border-top-color:#c69aff}
+.loft .zoneKeys button:nth-child(3){border-top-color:#62d5bf}
+.loft .zoneKeys button:nth-child(4){border-top-color:#ff9777}
+.loft .zoneKeys button:hover,.camera button:hover{background:#ffffff22}
+.zoneKeys small,.watch small{display:block;margin-top:5px}
+.watch,.alertStrip{justify-content:space-between;padding:14px 0;border-top:1px solid #9499ac40}
+.orbit .alertStrip{background:#ef88491c;border:1px solid #ed844779;padding:14px 18px;border-radius:14px;color:inherit;text-align:left;cursor:pointer}
+.orbit .received{border-left:4px solid #47b797}
+.orbit summary{cursor:pointer;font-weight:bold}
+.orbit blockquote{margin:12px 0;padding:16px;border-left:3px solid #ff9463;background:#9286cc13;line-height:1.55}
+[data-skin=day] .loft{background:radial-gradient(ellipse at center,#f4faff,#dce6f7);color:#192640}
+[data-skin=day] .loft :is(.lobby h2,.zoneKeys button){color:#1a2943}
+[data-skin=day] .loft :is(.lobby small,.zoneKeys small){color:#435475}
+[data-skin=day] .loft .zoneKeys button{background:#ffffffc9}
+[data-skin=day] .lobby em{color:#aa431c}
+[data-skin=day] .loft .camera button{color:white}
+@media(max-width:1100px){.app{grid-template-columns:minmax(0,1fr)}.app .side{position:static;width:100%;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:10px 16px;gap:12px}.app .side-section,.app .team-list,.app .side-user{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:0}.app .side-section>.mini-cap{display:none}.app .team-item{width:auto}.app .side-user{margin-left:auto}.app .side-top{gap:12px}.app .main{padding-top:12px}}
+@media(max-width:760px){.loft .zoneKeys{grid-template-columns:1fr 1fr}.app .tools .invite{max-width:100%}.app .team-head h1{font-size:21px}.app .orbit.embedded .workArea>.switches button{padding:8px;font-size:13px}.lobby{padding:14px}.app .team-meta small{font-size:12px}.app .side-section{order:3}.app .tools{margin:0}.app .team-head{gap:6px}}

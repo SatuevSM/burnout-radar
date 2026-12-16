@@ -2,14 +2,13 @@ import {Theme} from './Rooms.jsx'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, isConfigured, rpc } from './lib/supabase.js'
 import { humanError, plural, K_ANON } from './lib/scale.js'
-import {Home,Demo,Overview} from './Studio.jsx'
+import {Overview} from './Studio.jsx'
 import AuthPanel from './components/AuthPanel.jsx'
 import Logo from './components/Logo.jsx'
 import CheckIn from './components/CheckIn.jsx'
 
 import MyHistory from './components/MyHistory.jsx'
 
-const DEMO_CODE = 'DEMO42'
 const store = {
   get: (k) => { try { return localStorage.getItem(k) } catch { return null } },
   set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch {} },
@@ -32,7 +31,6 @@ export default function App() {
     window.addEventListener('hashchange',update)
     return ()=>window.removeEventListener('hashchange',update)
   },[])
-  if((hash==='#demo'||hash==='#workspace'||hash==='#office') && session) return <Demo exit={()=>{location.hash=''; window.scrollTo(0,0)}}/>
   if (!isConfigured) {
     return (
       <div className="auth-wrap">
@@ -51,7 +49,7 @@ export default function App() {
     return <AuthPanel initialMode={screen.mode} intent={screen.intent} onBack={() => setScreen({ name: 'landing' })} />
   }
   if(hash.startsWith('#survey/')) return <AuthPanel initialMode="login" onBack={()=>{location.hash=''}}/>
-  return <Home start={mode=>{history.replaceState(null,'',location.pathname);setHash('');setScreen({name:'auth',mode})}}/>
+  return <AuthPanel initialMode="login" onBack={()=>setScreen({name:"auth",mode:"signup"})}/>
 }
 
 function Dashboard({ session, requested }) {
@@ -63,7 +61,7 @@ function Dashboard({ session, requested }) {
 
   const loadTeams = useCallback(async (preferId) => {
     try {
-      const list = await rpc('my_teams')
+      const all = await rpc('my_teams'); const list=all.filter(t=>!t.is_demo||t.id===requested)
       setTeams(list)
       setError('')
       const want = preferId || requested || store.get('br:team')
@@ -83,7 +81,7 @@ function Dashboard({ session, requested }) {
     <div className="app">
       <aside className="side">
         <div className="side-top">
-          <Logo /><Theme/><button className="link" onClick={()=>location.hash="demo"}>Демо</button>
+          <Logo /><Theme/>
         </div>
         <div className="side-section">
           <span className="mini-cap">Мои команды</span>
@@ -102,11 +100,6 @@ function Dashboard({ session, requested }) {
             <button className="btn small" onClick={() => setModal('create')}>+ Создать</button>
             <button className="btn small ghost" onClick={() => setModal('join')}>По коду</button>
           </div>
-          {teams && !teams.some((t) => t.is_demo) && (
-            <button className="link demo-link" onClick={async () => { try { const t = await rpc('join_team', { p_code: DEMO_CODE }); loadTeams(t.id) } catch (e) { setError(humanError(e)) } }}>
-              Открыть демо-команду →
-            </button>
-          )}
         </div>
         <div className="side-user">
           <span className="user-ava">{String(name).slice(0, 1).toUpperCase()}</span>
@@ -122,9 +115,7 @@ function Dashboard({ session, requested }) {
         ) : team ? (
           <TeamView viewer={session.user.id} key={team.id} team={team} survey={team.id===requested} refresh={()=>loadTeams(team.id)} />
         ) : (
-          <Empty onCreate={() => setModal('create')} onJoin={() => setModal('join')} onDemo={async () => {
-            try { const t = await rpc('join_team', { p_code: DEMO_CODE }); loadTeams(t.id) } catch (e) { setError(humanError(e)) }
-          }} />
+          <Empty onCreate={() => setModal('create')} onJoin={() => setModal('join')} />
         )}
       </main>
 
@@ -141,7 +132,6 @@ function Empty({ onCreate, onJoin, onDemo }) {
       <div className="choice-grid">
         <button className="card choice" onClick={onCreate}><b>Я руководитель</b><span>Создам команду и получу код приглашения</span></button>
         <button className="card choice" onClick={onJoin}><b>Меня пригласили</b><span>Введу код от руководителя</span></button>
-        <button className="card choice hot" onClick={onDemo}><b>Посмотреть демо</b><span>Команда с примерами ответов</span></button>
       </div>
     </div>
   )
@@ -182,6 +172,7 @@ function TeamView({ team, survey, refresh, viewer }) {
   const [weeks, setWeeks] = useState(null)
   const [mine, setMine] = useState([])
   const [roster, setRoster] = useState(null)
+  const [receipt,ack]=useState(null)
   const [tab, setTab] = useState(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
@@ -222,8 +213,8 @@ function TeamView({ team, survey, refresh, viewer }) {
     <div className="team-view">
       <header className="team-head">
         <div>
-          <span className="eyebrow">{team.is_demo ? 'Демо-команда' : team.role === 'lead' ? 'Вы руководитель' : 'Вы участник'}</span>
-          <h1>{team.name}</h1>
+          <span className="eyebrow">{team.is_demo ? 'Учебная команда' : team.role === 'lead' ? 'Вы руководитель' : 'Вы участник'}</span>
+          <h1>{team.name}</h1>{team.name==='Орбита · продукт'&&<small>Учебная команда · история на модельных данных</small>}
           <p className="sub">
             {team.member_count} {plural(team.member_count, ['участник', 'участника', 'участников'])} · на этой неделе ответили {current.respondents}
             {current.respondents < K_ANON && ` — до открытия радара нужно ещё ${K_ANON - current.respondents}`}
@@ -243,7 +234,7 @@ function TeamView({ team, survey, refresh, viewer }) {
       <div className="tabs" role="tablist">
         {[
           ['checkin', myCurrent ? 'Мой чек-ин ✓' : 'Чек-ин'],
-          ['radar', 'Радар команды'],
+          ['radar', 'Пространство'],
           ['me', 'Моя динамика'],
           ...(team.role === 'lead' ? [['team', 'Состав']] : []),
         ].map(([k, l]) => (
@@ -254,11 +245,11 @@ function TeamView({ team, survey, refresh, viewer }) {
       <div className="tab-body" key={tab}>
         {tab === 'checkin' && (
           <div className="checkin-layout">
-            <CheckIn team={team} existing={myCurrent} respondents={current.respondents + (myCurrent ? 0 : 1)} onSaved={async()=>{await load();setTab('radar')}} />
+            <CheckIn team={team} existing={myCurrent} respondents={current.respondents + (myCurrent ? 0 : 1)} onSaved={async()=>{const result=await load();if(result){ack({previous:current,edited:!!myCurrent});setTab('radar');window.scrollTo(0,0)}}} />
 
           </div>
         )}
-        {tab === 'radar' && <Overview surveyTab={()=>setTab("checkin")} weeks={weeks} scope={team.id+":"+viewer} teamName={team.name} team={team} />}
+        {tab === 'radar' && <Overview mine={myCurrent} receipt={receipt} clear={()=>ack(null)} surveyTab={()=>setTab("checkin")} weeks={weeks} scope={team.id+":"+viewer} teamName={team.name} team={team} />}
         {tab === 'me' && <MyHistory mine={mine} weeks={weeks.slice(-8)} />}
         {tab === 'team' && (
           <div className="card">
@@ -267,7 +258,7 @@ function TeamView({ team, survey, refresh, viewer }) {
               {roster?.map((m, i) => (
                 <li key={i}>
                   <span className="user-ava">{m.display_name.slice(0, 1).toUpperCase()}</span>
-                  <b>{m.display_name}</b>
+                  <b>{m.display_name.replace(' (демо)','')}</b>
                   <small>{m.role === 'lead' ? 'руководитель' : 'участник'}</small>
                 </li>
               ))}
