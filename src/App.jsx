@@ -31,7 +31,7 @@ export default function App() {
     window.addEventListener('hashchange',update)
     return ()=>window.removeEventListener('hashchange',update)
   },[])
-  if(hash==='#demo') return <Demo exit={()=>{location.hash=''; window.scrollTo(0,0)}}/>
+  if((hash==='#demo'||hash==='#workspace') && session) return <Demo exit={()=>{location.hash=''; window.scrollTo(0,0)}}/>
   if (!isConfigured) {
     return (
       <div className="auth-wrap">
@@ -49,13 +49,8 @@ export default function App() {
   if (screen.name === 'auth') {
     return <AuthPanel initialMode={screen.mode} intent={screen.intent} onBack={() => setScreen({ name: 'landing' })} />
   }
-  return <>
-    {hash.startsWith('#survey/') && <div className="shell prompt">Войдите в аккаунт участника, чтобы открыть опрос своей команды.</div>}
-    <Home start={mode=>{
-      if(mode==='demo'){location.hash='demo';window.scrollTo(0,0);return}
-      setScreen({name:'auth',mode})
-    }}/>
-  </>
+  if(hash.startsWith('#survey/')) return <AuthPanel initialMode="login" onBack={()=>{location.hash=''}}/>
+  return <Home start={mode=>{history.replaceState(null,'',location.pathname);setHash('');setScreen({name:'auth',mode})}}/>
 }
 
 function Dashboard({ session, requested }) {
@@ -124,7 +119,7 @@ function Dashboard({ session, requested }) {
         {teams === null ? (
           <div className="skeleton" />
         ) : team ? (
-          <TeamView key={team.id} team={team} survey={team.id===requested} refresh={()=>loadTeams(team.id)} />
+          <TeamView viewer={session.user.id} key={team.id} team={team} survey={team.id===requested} refresh={()=>loadTeams(team.id)} />
         ) : (
           <Empty onCreate={() => setModal('create')} onJoin={() => setModal('join')} onDemo={async () => {
             try { const t = await rpc('join_team', { p_code: DEMO_CODE }); loadTeams(t.id) } catch (e) { setError(humanError(e)) }
@@ -145,7 +140,7 @@ function Empty({ onCreate, onJoin, onDemo }) {
       <div className="choice-grid">
         <button className="card choice" onClick={onCreate}><b>Я руководитель</b><span>Создам команду и получу код приглашения</span></button>
         <button className="card choice" onClick={onJoin}><b>Меня пригласили</b><span>Введу код от руководителя</span></button>
-        <button className="card choice hot" onClick={onDemo}><b>Посмотреть демо</b><span>Общая команда Supabase. Используйте вымышленные оценки.</span></button>
+        <button className="card choice hot" onClick={onDemo}><b>Посмотреть демо</b><span>Команда с примерами ответов</span></button>
       </div>
     </div>
   )
@@ -182,7 +177,7 @@ function TeamModal({ kind, onClose, onDone }) {
   )
 }
 
-function TeamView({ team, survey, refresh }) {
+function TeamView({ team, survey, refresh, viewer }) {
   const [weeks, setWeeks] = useState(null)
   const [mine, setMine] = useState([])
   const [roster, setRoster] = useState(null)
@@ -197,7 +192,7 @@ function TeamView({ team, survey, refresh }) {
   const load = useCallback(async () => {
     try {
       const [radar, own] = await Promise.all([
-        rpc('team_radar', { p_team: team.id, p_weeks: 8 }),
+        rpc('team_radar', { p_team: team.id, p_weeks: 26 }),
         supabase.from('checkins').select('*').eq('team_id', team.id).order('week_start', { ascending: false }).limit(26),
       ])
       if (own.error) throw own.error
@@ -243,7 +238,7 @@ function TeamView({ team, survey, refresh }) {
         </div>
       </header>
 
-      {team.is_demo && <p className="fine">Общая демо-команда Supabase. Используйте только вымышленные оценки. Для примера с тремя ответами откройте «Демо».</p>}
+      {team.is_demo && <p className="fine">Общая команда · используйте только вымышленные оценки.</p>}
       <div className="tabs" role="tablist">
         {[
           ['checkin', myCurrent ? 'Мой чек-ин ✓' : 'Чек-ин'],
@@ -258,21 +253,12 @@ function TeamView({ team, survey, refresh }) {
       <div className="tab-body" key={tab}>
         {tab === 'checkin' && (
           <div className="checkin-layout">
-            <CheckIn team={team} existing={myCurrent} respondents={current.respondents + (myCurrent ? 0 : 1)} onSaved={load} />
-            <aside className="card side-note">
-              <h3>Как считается индекс</h3>
-              <p>Усталость и стресс переводятся из шкалы 1–10 в 0–40 баллов каждая. За каждый час переработки добавляется один балл, максимум 20.</p>
-              <ul className="zones">
-                <li><i className="z-calm" />0–34 · спокойно</li>
-                <li><i className="z-warm" />35–59 · напряжение</li>
-                <li><i className="z-hot" />60–100 · риск выгорания</li>
-              </ul>
-              <p className="fine">Ответ можно менять до конца недели (понедельник — воскресенье, МСК).</p>
-            </aside>
+            <CheckIn team={team} existing={myCurrent} respondents={current.respondents + (myCurrent ? 0 : 1)} onSaved={async()=>{await load();setTab('radar')}} />
+
           </div>
         )}
-        {tab === 'radar' && <Overview weeks={weeks} />}
-        {tab === 'me' && <MyHistory mine={mine} weeks={weeks} />}
+        {tab === 'radar' && <Overview weeks={weeks} scope={team.id+":"+viewer} teamName={team.name} team={team} />}
+        {tab === 'me' && <MyHistory mine={mine} weeks={weeks.slice(-8)} />}
         {tab === 'team' && (
           <div className="card">
             <div className="card-head"><h3>Состав команды</h3><span className="mini-cap">кто ответил — не показывается</span></div>
@@ -292,3 +278,4 @@ function TeamView({ team, survey, refresh }) {
     </div>
   )
 }
+
