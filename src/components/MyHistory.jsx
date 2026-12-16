@@ -8,7 +8,7 @@ export default function MyHistory({ mine, weeks }) {
     return { week_start: w.week_start, is_visible: !!c, burnout_index: c ? burnoutIndex(c.fatigue, c.stress, c.overtime_hours) : null }
   })
   const answered = points.filter((p) => p.is_visible)
-  const lastTwo = answered.slice(-2)
+  const lastTwo = points.slice(-2)
   const tired = lastTwo.length === 2 && lastTwo.every((p) => p.burnout_index >= 60)
 
   return (

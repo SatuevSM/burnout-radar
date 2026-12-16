@@ -31,7 +31,7 @@ function CellScale({ label, question, value, onChange, labels }) {
   )
 }
 
-export default function CheckIn({ team, existing, respondents, onSaved }) {
+export default function CheckIn({ team, existing, respondents, onSaved, simulate }) {
   const [f, setF] = useState(existing?.fatigue ?? 5)
   const [s, setS] = useState(existing?.stress ?? 5)
   const [o, setO] = useState(existing?.overtime_hours ?? 0)
@@ -49,6 +49,7 @@ export default function CheckIn({ team, existing, respondents, onSaved }) {
   async function save() {
     setBusy(true); setError('')
     try {
+      if (simulate) { simulate([f,s,o]); return }
       await rpc('submit_checkin', { p_team: team.id, p_fatigue: f, p_stress: s, p_overtime: o })
       setDone(true)
       onSaved && onSaved()
@@ -64,7 +65,7 @@ export default function CheckIn({ team, existing, respondents, onSaved }) {
     return (
       <div className="card done">
         <div className="done-ring" style={{ '--c': thermal(idx) }}><span>✓</span></div>
-        <h3>Ответ сохранён анонимно</h3>
+        <h3>Ответ сохранён</h3>
         <p>
           Руководитель увидит его только в составе среднего по команде.
           {n < K_ANON
@@ -107,16 +108,16 @@ export default function CheckIn({ team, existing, respondents, onSaved }) {
         </div>
         <div className="chips">
           {[0, 2, 5, 10, 15, 20].map((v) => (
-            <button type="button" key={v} className={`chip ${o === v ? 'on' : ''}`} onClick={() => setO(v)}>{v === 20 ? '20+' : v}</button>
+            <button type="button" key={v} className={`chip ${o === v ? 'on' : ''}`} onClick={() => setO(v)}>{v}</button>
           ))}
         </div>
       </fieldset>
 
       {error && <p className="err" role="alert">{error}</p>}
       <button className="btn primary wide big" disabled={busy} onClick={save}>
-        {busy ? 'Отправляем…' : existing ? 'Обновить ответ' : 'Отправить анонимно'}
+        {busy ? 'Отправляем…' : simulate ? 'Добавить третий ответ →' : existing ? 'Обновить ответ' : 'Сохранить ответ'}
       </button>
-      <p className="fine">🔒 Ваш личный ответ не увидит никто, кроме вас. В статистику он попадёт, только если за неделю ответят минимум {K_ANON} человека.</p>
+      <p className="fine">{simulate ? 'Учебный пример. Значения остаются в этой вкладке.' : 'В приложении личный ответ доступен только вам. Команда увидит средние от трёх ответов.'}</p>
     </div>
   )
 }
