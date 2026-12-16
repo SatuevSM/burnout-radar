@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import {Theme} from './Rooms.jsx'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, isConfigured, rpc } from './lib/supabase.js'
@@ -101,7 +102,7 @@ function Dashboard({ session, requested }) {
             <button className="btn small ghost" onClick={() => setModal('join')}>По коду</button>
           </div>
         </div>
-        <div className="side-user">
+        <div id="accountNav"/> <div className="side-user">
           <span className="user-ava">{String(name).slice(0, 1).toUpperCase()}</span>
           <span className="user-name">{name}</span>
           <button className="link" onClick={() => supabase.auth.signOut()}>Выйти</button>
@@ -213,34 +214,34 @@ function TeamView({ team, survey, refresh, viewer }) {
     <div className="team-view">
       <header className="team-head">
         <div>
-          <span className="eyebrow">{team.is_demo ? 'Учебная команда' : team.role === 'lead' ? 'Вы руководитель' : 'Вы участник'}</span>
-          <h1>{team.name}</h1>{team.name==='Орбита · продукт'&&<small>Учебная команда · история на модельных данных</small>}
+          <span hidden className="eyebrow">{team.is_demo ? 'Учебная команда' : team.role === 'lead' ? 'Вы руководитель' : 'Вы участник'}</span>
+          <h1>{team.name}</h1>{team.name==='Орбита · продукт'&&<small>Учебные данные</small>}
           <p className="sub">
             {team.member_count} {plural(team.member_count, ['участник', 'участника', 'участников'])} · на этой неделе ответили {current.respondents}
             {current.respondents < K_ANON && ` — до открытия радара нужно ещё ${K_ANON - current.respondents}`}
           </p>
         </div>
-        <div className="tools">
+        <details className="teamTools"><summary>Команда и приглашения</summary><div className="tools">
           {team.invite_code && !team.is_demo && <button className="invite" onClick={()=>copy(team.invite_code,'Код скопирован')}>
             <small>Код приглашения</small><b className="mono">{team.invite_code}</b>
           </button>}
           <button className="btn small" title="Для участников команды. Можно добавить в задачу CRM" onClick={()=>copy(location.origin+location.pathname+'#survey/'+team.id,'Ссылка скопирована')}>Ссылка на опрос</button>
           <button className="btn small" onClick={()=>{load();refresh();setCopied('');}}>Обновить</button>
           <small role="status">{copied}</small>
-        </div>
+        </div></details>
       </header>
 
       {team.is_demo && <p className="fine">Общая команда · используйте только вымышленные оценки.</p>}
-      <div className="tabs" role="tablist">
+      {createPortal(<div className="tabs" role="tablist">
         {[
-          ['checkin', myCurrent ? 'Мой чек-ин ✓' : 'Чек-ин'],
+          ['checkin', myCurrent ? 'Мой опрос ✓' : 'Мой опрос'],
           ['radar', 'Пространство'],
           ['me', 'Моя динамика'],
           ...(team.role === 'lead' ? [['team', 'Состав']] : []),
         ].map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
-      </div>
+      </div>,document.getElementById("accountNav"))}
 
       <div className="tab-body" key={tab}>
         {tab === 'checkin' && (

@@ -71,7 +71,11 @@ function Tasks({tasks,toggle,create,all=false}){
 function Workspace({receipt,clear,mine,surveyTab,weeks,teamName,scope,answer,save,enter,exit,reset,next,team,history=weeks}){
  const demo=false, last=weeks.length-1, now=weeks[last]
  const [pos,select]=useState(()=>now.is_visible?last:(weeks.findLastIndex(w=>w.is_visible)<0?last:weeks.findLastIndex(w=>w.is_visible)))
- const [page,go]=useState(!receipt&&location.hash==='#office'?'office':'radar'),[modal,setModal]=useState(null),[note,tell]=useState('')
+ const [page,setPage]=useState(receipt||location.hash==='#workspace'?'radar':'office'),[modal,setModal]=useState(null),[note,tell]=useState('')
+ function go(dest){
+ setPage(dest)
+ window.scrollTo({top:0,behavior:'instant'})
+ }
  const lead=team?.role==='lead'
  const [plans,list]=useState([]),[busy,wait]=useState(false),[err,fail]=useState('')
  const base=baseline(history)
@@ -79,7 +83,7 @@ function Workspace({receipt,clear,mine,surveyTab,weeks,teamName,scope,answer,sav
  const alerts=recent?topics.filter(t=>recent[t.key]>=t.threshold):[]
  const count=alerts.length
  const trend=recent&&weeks.filter(r=>r.is_visible&&r.week_start<recent.week_start).at(-1)
- const high=mine&&(mine.overtime_hours>=5?3:mine.stress>=7?2:mine.fatigue>=7?1:4)
+ const high=mine&&(mine.overtime_hours>=5?3:mine.fatigue>=7?1:mine.stress>=7?0:4)
  const [suggest,setSuggest]=useState(null)
  useEffect(()=>{
 
@@ -142,10 +146,10 @@ function Workspace({receipt,clear,mine,surveyTab,weeks,teamName,scope,answer,sav
  return <div className={'orbit '+(demo?'sandboxed':'embedded')}>
  <div className="orbitLayout">
  <main className="workArea">
- <div className="switches">{menu}<button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}>Мои задачи · {pending}</button></div>
+ <div className="switches">{menu}<button aria-pressed={page==='tasks'} onClick={()=>go('tasks')}><I n="task"/>Задачи <b>{pending}</b></button></div>
  {receipt&&page==='radar'&&<section className="tile received" role="status"><div className="line"><h3>{receipt.edited?'Ответ обновлён':'Ответ сохранён'} · {now.respondents} отв.</h3><button className="ghostBtn" onClick={clear}>Скрыть</button></div>
  <p>{now.is_visible?(receipt.previous.is_visible?'Индекс команды '+receipt.previous.burnout_index+' → '+now.burnout_index:'Порог достигнут. Открыта сводка недели · '+now.burnout_index+'/100'):'До открытия сводки ещё '+(3-now.respondents)+' отв.'}</p>
- {mine&&<button className="action" onClick={()=>{setSuggest(high);go('help')}}>{['','Мой план восстановления','Разобрать напряжение','Сократить переработки','Защитить время для работы'][high]} →</button>}</section>}
+ {mine&&<button className="action" onClick={()=>{setSuggest(high);go('help')}}>{['Пересмотреть приоритеты','Мой план восстановления','Разобрать напряжение','Сократить переработки','Защитить время для работы'][high]} →</button>}</section>}
  {page==='signals'&&<><section className="tile monitor"><div className="line"><h3>Тревоги команды</h3><small>{recent?weekLabel(recent.week_start):'Ждём три ответа'}</small></div>
  {recent&&!count&&<p>Превышений нет. Продолжайте еженедельный опрос.</p>}
  {alerts.map(t=>{const active=plans.find(p=>p.stage==='active'&&p.metric===t.key)
@@ -161,7 +165,7 @@ function Workspace({receipt,clear,mine,surveyTab,weeks,teamName,scope,answer,sav
  <span>{now.respondents} {plural(now.respondents,['ответ','ответа','ответов'])} · {now.is_visible?'сводка открыта':'до открытия '+(3-now.respondents)}</span><I n="next"/></button>
  <div className="line period"><div><button className="ic" disabled={pos===0} aria-label="Предыдущая неделя" onClick={()=>select(pos-1)}><I n="back"/></button><b>{weekLabel(w.week_start)}</b><button className="ic" disabled={pos===last} aria-label="Следующая неделя" onClick={()=>select(pos+1)}><I n="next"/></button></div>
  <button className="ghostBtn" onClick={copy}><I n="copy"/>Скопировать сводку</button></div>
- {count>0&&recent===w&&<button className="alertStrip" onClick={()=>go('signals')}>Требуют внимания · {alerts.map(t=>t.label.toLowerCase()).join(', ')} <b>Разобрать →</b></button>}
+ {count>0&&recent?.week_start===w.week_start&&<button className="alertStrip" onClick={()=>go('signals')}>Требуют внимания · {alerts.map(t=>t.label.toLowerCase()).join(', ')} <b>Разобрать →</b></button>}
  <div className="heroGrid">
  <section className="tile heat">
  <div className="wheel"><ThermalRadar compact weeks={weeks} selected={w.week_start} onSelect={date=>select(weeks.findIndex(r=>r.week_start===date))} center={<text className="radar-center-num" fill="white" x="200" y="211">{v??'—'}</text>}/></div>

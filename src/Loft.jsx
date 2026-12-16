@@ -95,7 +95,7 @@ function scene(T,host,turn,visit){
  table(0,0,3.68,1.65)
  for(const x of [-1.1,1.1]){person(x,-1.28,0x6362be);box(x,1.02,0,.62,.04,.81,0xffffff);tube(x+.5,1.1,0,.1,.22,green)}
  person(2.25,.05,coral,-1.57)
- for(let j=0;j<5;j++)box(-1.8+j*.83,.32,1.55,.64,.53,.62,ink)
+ for(let j=0;j<3;j++){const u=(j-1)*1.21;tube(u,.3,1.55,.075,.54,ink);box(u,.59,1.55,.71,.16,.62,0x56447e);box(u,1,1.82,.7,.76,.13,0x68538d)}
  }else if(i===2){
  sofa(-.4,-.88,green);tube(-.36,.38,.73,.83,.14,cream);tube(-.36,.19,.73,.18,.36,wood);tube(-.53,.56,.73,.13,.23,coral)
  for(let j=0;j<3;j++){const puff=ball(-.53,.85,.73,.044,.09,.05,0xfff7ee);moves.push(t=>{puff.position.y=.72+((t+j*.33)%1)*.56;puff.position.x=-.53+.06*Math.sin(t*6+j)})}
@@ -123,7 +123,7 @@ function scene(T,host,turn,visit){
  canvas.onpointerup=e=>{x=null;const i=zone(e);if(!drag&&i>=0)visit(i)}
  function size(){
  const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return
- const a=w/h,b=Math.max(6.85,9.4/a)
+ const a=w/h,b=Math.max(7.6,9.55/a)
  Object.assign(cam,{left:-a*b,right:a*b,top:b,bottom:-b})
  cam.updateProjectionMatrix();renderer.setSize(w,h)
  }
@@ -133,7 +133,7 @@ function scene(T,host,turn,visit){
  renderer.setAnimationLoop(ms=>{
  if(ms-last<32||document.hidden)return;last=ms
  angle+=(turn.current-angle)*(still?1:.17)
- cam.position.set(20*Math.sin(angle),18,20*Math.cos(angle));cam.lookAt(0,.9,0)
+ cam.position.set(20*Math.sin(angle),18,20*Math.cos(angle));cam.lookAt(0,1.23,0)
  if(!still)moves.forEach(fn=>fn(ms*.001))
  renderer.render(world,cam)
  })

@@ -43,3 +43,38 @@
 [data-skin=day] .loft .camera button{color:white}
 @media(max-width:1100px){.app{grid-template-columns:minmax(0,1fr)}.app .side{position:static;width:100%;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:10px 16px;gap:12px}.app .side-section,.app .team-list,.app .side-user{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:0}.app .side-section>.mini-cap{display:none}.app .team-item{width:auto}.app .side-user{margin-left:auto}.app .side-top{gap:12px}.app .main{padding-top:12px}}
 @media(max-width:760px){.loft .zoneKeys{grid-template-columns:1fr 1fr}.app .tools .invite{max-width:100%}.app .team-head h1{font-size:21px}.app .orbit.embedded .workArea>.switches button{padding:8px;font-size:13px}.lobby{padding:14px}.app .team-meta small{font-size:12px}.app .side-section{order:3}.app .tools{margin:0}.app .team-head{gap:6px}}
+.app .team-head{position:relative;margin:0 0 12px}
+.app .team-head h1{display:inline-block;margin-right:14px;font-size:23px}
+.team-head .eyebrow[hidden]{display:none}
+.teamTools summary{cursor:pointer;background:#888fa514;padding:10px 14px;border-radius:12px;font-size:14px}
+.teamTools .tools{position:absolute;right:0;top:100%;background:#202330;border-radius:14px;padding:18px;z-index:6;box-shadow:0 10px 45px #1114}
+[data-skin=day] .teamTools .tools{background:white}
+.app .side-section{flex:0 1 auto}
+.app .side-user{margin-top:auto}
+#accountNav .tabs{display:grid;border:0;gap:3px}
+#accountNav .tabs button{text-align:left;border-radius:12px;padding:12px}
+#accountNav .tabs button.on{background:#fd955622}
+#accountNav .tabs button.on:after{display:none}
+.loft .zoneKeys button{display:flex;align-items:start;flex-direction:column;gap:1px;justify-content:center}
+.loft .zoneKeys{align-items:stretch}
+.loft .diorama{max-height:min(65vh,740px)}
+.loft .lobby{padding:13px 19px 0}
+.capacity{display:grid;gap:10px;padding:16px;border-radius:15px;background:#8092bc14}
+.capacity label{display:grid;gap:8px}
+.capacity input{width:100%;accent-color:#ec8058}
+@media(max-width:1100px){
+.app .side-section{flex-direction:row;flex:1;justify-content:center}
+.app .side-user{margin-top:0}
+#accountNav{width:100%;order:5}
+#accountNav .tabs{display:flex;margin:0;justify-content:center}
+#accountNav .tabs button{padding:7px 11px;font-size:14px}
+.app .side{gap:7px;padding:7px 12px}
+.app .side-section .team-list{display:none}
+.app .side-section:has(.team-item:nth-child(2)) .team-list{display:flex}
+.app .side-section:has(.team-item:nth-child(2)){flex-basis:100%;order:4}
+.app .team-head h1{font-size:20px}
+.app .team-head .sub{font-size:13px}
+.app .orbit.embedded .workArea>.switches{justify-content:space-between;gap:1px}
+.app .orbit.embedded .workArea>.switches button{padding:8px 6px;font-size:13px}
+}
+@media(max-width:760px){.app .side-section{order:3;flex-basis:100%}.app .orbit.embedded .workArea>.switches button svg{display:none}.app .team-head .sub{max-width:100%}#accountNav .tabs{justify-content:start}.loft .zoneKeys{grid-template-columns:1fr 1fr}.app .team-head .teamTools{font-size:12px}.app .main{padding:10px}}
